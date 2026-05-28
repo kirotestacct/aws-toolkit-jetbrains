@@ -31,7 +31,7 @@ class InfrastructureComposerMessageHandler(
     private val saveFileHandler = SaveFileMessageHandler(project, templateFile)
     private val addFileWatchHandler = AddFileWatchMessageHandler(project, templateFile, postMessageToWebview)
     private val deployHandler = DeployMessageHandler(project)
-    private val generateResourceHandler = GenerateResourceHandler()
+    private val generateResourceHandler = GenerateResourceHandler(postMessageToWebview)
     private val logMessageHandler = LogMessageHandler()
     private val emitTelemetryHandler = EmitTelemetryMessageHandler()
     private val openFeedbackHandler = OpenFeedbackMessageHandler(project)

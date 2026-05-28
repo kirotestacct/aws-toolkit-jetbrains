@@ -8,6 +8,8 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFileEvent
 import com.intellij.openapi.vfs.VirtualFileListener
 import com.intellij.openapi.vfs.VirtualFileManager
+import software.aws.toolkit.core.utils.getLogger
+import software.aws.toolkit.core.utils.warn
 import software.aws.toolkits.jetbrains.services.composerwebview.Command
 import software.aws.toolkits.jetbrains.services.composerwebview.InfrastructureComposerMessage
 import software.aws.toolkits.jetbrains.services.composerwebview.InfrastructureComposerResponse
@@ -21,6 +23,7 @@ class AddFileWatchMessageHandler(
 ) {
     private val objectMapper = jacksonObjectMapper()
     private var fileListener: VirtualFileListener? = null
+    private var disposed = false
 
     fun handle(message: InfrastructureComposerMessage.AddFileWatch): InfrastructureComposerResponse {
         setupFileWatcher()
@@ -54,9 +57,21 @@ class AddFileWatchMessageHandler(
     }
 
     fun dispose() {
+        disposed = true
         fileListener?.let {
             VirtualFileManager.getInstance().removeVirtualFileListener(it)
             fileListener = null
         }
+    }
+
+    @Suppress("unused")
+    protected fun finalize() {
+        if (!disposed && fileListener != null) {
+            LOG.warn { "AddFileWatchMessageHandler was not disposed properly - file listener may be leaked" }
+        }
+    }
+
+    companion object {
+        private val LOG = getLogger<AddFileWatchMessageHandler>()
     }
 }

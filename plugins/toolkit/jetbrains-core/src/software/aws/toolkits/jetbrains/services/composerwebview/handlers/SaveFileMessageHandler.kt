@@ -8,6 +8,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
 import software.aws.toolkit.core.utils.error
 import software.aws.toolkit.core.utils.getLogger
+import software.aws.toolkit.core.utils.warn
 import software.aws.toolkits.jetbrains.services.composerwebview.Command
 import software.aws.toolkits.jetbrains.services.composerwebview.InfrastructureComposerMessage
 import software.aws.toolkits.jetbrains.services.composerwebview.InfrastructureComposerResponse
@@ -33,7 +34,18 @@ class SaveFileMessageHandler(
         } else {
             val basePath = project.basePath ?: templateFile.templateFile.parent?.path
             val resolvedPath = if (basePath != null) {
-                File(basePath, filePath).absolutePath
+                val resolved = File(basePath, filePath).canonicalPath
+                val baseCanonical = File(basePath).canonicalPath
+                if (!resolved.startsWith(baseCanonical + File.separator) && resolved != baseCanonical) {
+                    LOG.warn { "Path traversal attempt blocked: $filePath resolves outside project directory" }
+                    return InfrastructureComposerResponse(
+                        command = Command.SAVE_FILE,
+                        messageType = MessageType.RESPONSE,
+                        isSuccess = false,
+                        error = "Access denied: path resolves outside project directory"
+                    )
+                }
+                resolved
             } else {
                 filePath
             }

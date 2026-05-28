@@ -25,7 +25,18 @@ class LoadFileMessageHandler(
         } else {
             val basePath = project.basePath ?: templateFile.templateFile.parent?.path
             val resolvedPath = if (basePath != null) {
-                File(basePath, fileName).absolutePath
+                val resolved = File(basePath, fileName).canonicalPath
+                val baseCanonical = File(basePath).canonicalPath
+                if (!resolved.startsWith(baseCanonical + File.separator) && resolved != baseCanonical) {
+                    LOG.warn { "Path traversal attempt blocked: $fileName resolves outside project directory" }
+                    return InfrastructureComposerResponse(
+                        command = Command.LOAD_FILE,
+                        messageType = MessageType.RESPONSE,
+                        isSuccess = false,
+                        error = "Access denied: path resolves outside project directory"
+                    )
+                }
+                resolved
             } else {
                 fileName
             }

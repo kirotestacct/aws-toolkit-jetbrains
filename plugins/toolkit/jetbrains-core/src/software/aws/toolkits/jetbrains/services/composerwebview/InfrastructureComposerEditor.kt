@@ -3,6 +3,7 @@
 
 package software.aws.toolkits.jetbrains.services.composerwebview
 
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.fileEditor.FileEditor
 import com.intellij.openapi.fileEditor.FileEditorState
 import com.intellij.openapi.project.Project
@@ -21,6 +22,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.util.Base64
 import javax.swing.JComponent
 import javax.swing.JLabel
 
@@ -55,8 +57,9 @@ class InfrastructureComposerEditor(
         val postMessageToJavaJsCode = query.inject("JSON.stringify(message)")
 
         val handler = InfrastructureComposerMessageHandler(project, file) { jsonResponse ->
+            val encoded = Base64.getEncoder().encodeToString(jsonResponse.toByteArray(Charsets.UTF_8))
             browser.cefBrowser.executeJavaScript(
-                "window.postMessage(JSON.parse('${escapeJsString(jsonResponse)}'), '*')",
+                "window.postMessage(JSON.parse(atob('$encoded')), '*')",
                 browser.cefBrowser.url,
                 0
             )
@@ -68,25 +71,32 @@ class InfrastructureComposerEditor(
             JBCefJSQuery.Response(null)
         }
 
-        val html = buildHtmlContent(postMessageToJavaJsCode)
-        browser.loadHTML(html)
+        // Load a placeholder while fetching CDN content in background
+        val fallbackHtml = buildFallbackHtml(postMessageToJavaJsCode)
+        browser.loadHTML(fallbackHtml)
+
+        // Fetch CDN content on a background thread to avoid blocking the EDT
+        ApplicationManager.getApplication().executeOnPooledThread {
+            val cdnHtml = fetchCdnHtml()
+            if (cdnHtml != null) {
+                val html = injectMetaTags(cdnHtml, postMessageToJavaJsCode)
+                ApplicationManager.getApplication().invokeLater {
+                    browser.loadHTML(html)
+                }
+            }
+        }
 
         return browser.component
     }
 
-    private fun buildHtmlContent(postMessageToJavaJsCode: String): String {
-        val cdnHtml = fetchCdnHtml()
-        if (cdnHtml != null) {
-            return injectMetaTags(cdnHtml, postMessageToJavaJsCode)
-        }
-        return buildFallbackHtml(postMessageToJavaJsCode)
-    }
-
     private fun fetchCdnHtml(): String? =
         try {
-            val client = HttpClient.newHttpClient()
+            val client = HttpClient.newBuilder()
+                .connectTimeout(java.time.Duration.ofSeconds(10))
+                .build()
             val request = HttpRequest.newBuilder()
                 .uri(URI.create(CDN_URL))
+                .timeout(java.time.Duration.ofSeconds(30))
                 .GET()
                 .build()
             val response = client.send(request, HttpResponse.BodyHandlers.ofString())
@@ -149,17 +159,11 @@ class InfrastructureComposerEditor(
                     </script>
                 </head>
                 <body>
-                    <p>Failed to load Infrastructure Composer. Please check your network connection.</p>
+                    <p>Loading Infrastructure Composer...</p>
                 </body>
             </html>
         """.trimIndent()
     }
-
-    private fun escapeJsString(str: String): String =
-        str.replace("\\", "\\\\")
-            .replace("'", "\\'")
-            .replace("\n", "\\n")
-            .replace("\r", "\\r")
 
     override fun dispose() {
         messageHandler?.dispose()
