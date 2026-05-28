@@ -399,6 +399,9 @@
         <fileEditorProvider implementation="software.aws.toolkits.jetbrains.core.gettingstarted.editor.GettingStartedEditorProvider"/>
         <fileIconProvider order="first" implementation="software.aws.toolkits.jetbrains.core.gettingstarted.editor.GettingStartedFileIconProvider"/>
 
+        <!-- Infrastructure Composer -->
+        <fileEditorProvider implementation="software.aws.toolkits.jetbrains.services.composerwebview.InfrastructureComposerEditorProvider"/>
+
         <!-- Open in Console -->
         <referenceProviderType key="commentsReferenceProvider"
                                implementationClass="software.aws.toolkits.jetbrains.services.federation.psireferences.ArnPsiReferenceProvider"/>
@@ -674,6 +677,8 @@
 
             <separator/>
             <reference id="serverless.sync.infra"/>
+            <action id="aws.toolkit.open.infrastructure.composer"
+                    class="software.aws.toolkits.jetbrains.services.composerwebview.OpenInInfrastructureComposerAction"/>
             <separator/>
         </group>
 
